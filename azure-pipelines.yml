@@ -1,0 +1,130 @@
+trigger:
+  branches:
+    include: [ main ]
+pr: none
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+  - stage: BuildAndTest
+    displayName: Build & Test
+    jobs:
+      - job: Verify
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: sdk
+              version: '10.x'
+          - script: dotnet restore
+            displayName: Restore
+          - script: dotnet build --configuration Release --no-restore
+            displayName: Build
+          - script: dotnet test --configuration Release --no-build
+            displayName: Test
+
+  - stage: ContainerizeAndDeploy
+    displayName: Containerize & Deploy
+    dependsOn: BuildAndTest
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: lifetools-api-prod
+      - name: BUILD_IMAGE
+        value: 'ghcr.io/$(GHCR_USERNAME)/lifetools-api:$(Build.BuildId)'
+      - name: LATEST_IMAGE
+        value: 'ghcr.io/$(GHCR_USERNAME)/lifetools-api:latest'
+    jobs:
+      - job: Deploy
+        steps:
+          - bash: |
+              set -euo pipefail
+              docker build --tag "$BUILD_IMAGE" --tag "$LATEST_IMAGE" .
+            displayName: Build the production image
+
+          - bash: |
+              set -euo pipefail
+              printf '%s' "$GHCR_PUSH_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+              unset GHCR_PUSH_TOKEN
+              trap 'docker logout ghcr.io >/dev/null' EXIT
+              docker push "$BUILD_IMAGE"
+              docker push "$LATEST_IMAGE"
+            displayName: Push both tags to GHCR
+            env:
+              GHCR_USERNAME: $(GHCR_USERNAME)
+              GHCR_PUSH_TOKEN: $(GHCR_PUSH_TOKEN)
+
+          - task: AzureCLI@2
+            displayName: Deploy the build ID and verify API availability
+            inputs:
+              azureSubscription: 'azure-lifetools-prod'
+              scriptType: bash
+              scriptLocation: inlineScript
+              visibleAzLogin: false
+              inlineScript: |
+                set -euo pipefail
+                # Azure Pipelines leaves unresolved variable macros intact. Reject them before changing ingress.
+                for key in ACA_APP_NAME ACA_RESOURCE_GROUP COSMOSDB_ENDPOINT COSMOSDB_DATABASE_NAME COSMOSDB_CONTAINER_NAME \
+                           ENTRA_EXTERNAL_ID_INSTANCE ENTRA_EXTERNAL_ID_TENANT_ID ENTRA_EXTERNAL_ID_CLIENT_ID \
+                           WORKFORCE_M2M_TENANT_ID WORKFORCE_M2M_AUDIENCE KEEPSAKE_BASE_URL KEEPSAKE_SCOPE \
+                           KEEPSAKE_PROFILE_URL KEEPSAKE_ACCOUNT_LINKING_URL; do
+                  value="${!key:-}"
+                  if [[ -z "$value" || "$value" == '<PLACEHOLDER>' || "$value" == '$('* ]]; then
+                    echo "Missing variable $key" >&2
+                    exit 1
+                  fi
+                done
+
+                app=(--name "$ACA_APP_NAME" --resource-group "$ACA_RESOURCE_GROUP")
+                az containerapp ingress update "${app[@]}" --target-port 8080 --output none
+                revision=$(az containerapp update "${app[@]}" --image "$BUILD_IMAGE" \
+                  --set-env-vars \
+                    "ASPNETCORE_ENVIRONMENT=Production" \
+                    "CosmosDb__Endpoint=$COSMOSDB_ENDPOINT" \
+                    "CosmosDb__DatabaseName=$COSMOSDB_DATABASE_NAME" \
+                    "CosmosDb__ContainerName=$COSMOSDB_CONTAINER_NAME" \
+                    "EntraExternalId__Instance=$ENTRA_EXTERNAL_ID_INSTANCE" \
+                    "EntraExternalId__TenantId=$ENTRA_EXTERNAL_ID_TENANT_ID" \
+                    "EntraExternalId__ClientId=$ENTRA_EXTERNAL_ID_CLIENT_ID" \
+                    "WorkforceM2M__TenantId=$WORKFORCE_M2M_TENANT_ID" \
+                    "WorkforceM2M__Audience=$WORKFORCE_M2M_AUDIENCE" \
+                    "KeepSake__BaseUrl=$KEEPSAKE_BASE_URL" \
+                    "KeepSake__Scope=$KEEPSAKE_SCOPE" \
+                    "KeepSake__ProfileUrl=$KEEPSAKE_PROFILE_URL" \
+                    "KeepSake__AccountLinkingUrl=$KEEPSAKE_ACCOUNT_LINKING_URL" \
+                  --query properties.latestRevisionName --output tsv)
+                fqdn=$(az containerapp show "${app[@]}" --query properties.configuration.ingress.fqdn --output tsv)
+                if [[ -z "$revision" || -z "$fqdn" ]]; then
+                  echo "Container Apps returned no revision name or ingress FQDN." >&2
+                  exit 1
+                fi
+
+                # In single-revision mode a previous revision can still serve HTTP 200 during startup.
+                for attempt in {1..18}; do
+                  ready=$(az containerapp show "${app[@]}" --query properties.latestReadyRevisionName --output tsv)
+                  if [[ "$ready" == "$revision" ]] &&
+                     status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+                       --connect-timeout 5 --max-time 15 "https://$fqdn/api/health") &&
+                     [[ "$status" == 200 ]]; then
+                    echo "The deployed API returned HTTP 200."
+                    exit 0
+                  fi
+                  echo "Waiting for the deployed API (attempt $attempt/18)."
+                  if (( attempt < 18 )); then sleep 10; fi
+                done
+                echo "Deployment failed to reach HTTP 200 on /api/health." >&2
+                exit 1
+            env:
+              ACA_APP_NAME: $(ACA_APP_NAME)
+              ACA_RESOURCE_GROUP: $(ACA_RESOURCE_GROUP)
+              COSMOSDB_ENDPOINT: $(COSMOSDB_ENDPOINT)
+              COSMOSDB_DATABASE_NAME: $(COSMOSDB_DATABASE_NAME)
+              COSMOSDB_CONTAINER_NAME: $(COSMOSDB_CONTAINER_NAME)
+              ENTRA_EXTERNAL_ID_INSTANCE: $(ENTRA_EXTERNAL_ID_INSTANCE)
+              ENTRA_EXTERNAL_ID_TENANT_ID: $(ENTRA_EXTERNAL_ID_TENANT_ID)
+              ENTRA_EXTERNAL_ID_CLIENT_ID: $(ENTRA_EXTERNAL_ID_CLIENT_ID)
+              WORKFORCE_M2M_TENANT_ID: $(WORKFORCE_M2M_TENANT_ID)
+              WORKFORCE_M2M_AUDIENCE: $(WORKFORCE_M2M_AUDIENCE)
+              KEEPSAKE_BASE_URL: $(KEEPSAKE_BASE_URL)
+              KEEPSAKE_SCOPE: $(KEEPSAKE_SCOPE)
+              KEEPSAKE_PROFILE_URL: $(KEEPSAKE_PROFILE_URL)
+              KEEPSAKE_ACCOUNT_LINKING_URL: $(KEEPSAKE_ACCOUNT_LINKING_URL)

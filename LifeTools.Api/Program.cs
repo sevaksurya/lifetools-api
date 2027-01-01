@@ -1,41 +1,61 @@
+using Azure.Core;
+using Azure.Identity;
+using LifeTools.Api.Features.Health;
+using LifeTools.Api.Features.Me;
+using LifeTools.Api.Features.Users;
+using LifeTools.Api.Infrastructure.Authentication;
+using LifeTools.Api.Infrastructure.Cosmos;
+using LifeTools.Api.Infrastructure.KeepSake;
+using LifeTools.Api.Infrastructure.OpenApi;
+using Scalar.AspNetCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+// Check the merged settings before authentication parses identifiers or clients use URLs.
+var missing = new[] { "CosmosDb", "EntraExternalId", "WorkforceM2M", "KeepSake" }
+    .SelectMany(section => builder.Configuration.GetRequiredSection(section).GetChildren())
+    .Where(setting => string.IsNullOrWhiteSpace(setting.Value) || setting.Value == "<PLACEHOLDER>")
+    .Select(setting => setting.Path)
+    .ToArray();
+if (missing.Length > 0)
+    throw new InvalidOperationException($"Configure {string.Join(", ", missing)}. See docs/DEPLOYMENT.md.");
+
+builder.AddApiAuthentication();
+builder.Services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
+builder.Services.AddCosmos();
+builder.Services.AddKeepSake();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IUserIdentityRepository, UserIdentityRepository>();
+builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+        .WithOrigins("http://localhost:4200")
+        .AllowAnyMethod()
+        .AllowAnyHeader()
+        .WithExposedHeaders("ETag")));
+    builder.Services.AddOpenApi(options => options.AddBearerAuthentication());
+}
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// Azure Container Apps ingress handles TLS and CORS in production.
 if (app.Environment.IsDevelopment())
 {
+    app.UseCors();
     app.MapOpenApi();
+    app.MapScalarApiReference();
 }
 
-app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+app.MapHealth();
+app.MapMe();
+app.MapUsers();
 
 app.Run();
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
+public partial class Program;

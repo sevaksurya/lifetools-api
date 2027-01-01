@@ -1,0 +1,7 @@
+# Send only the API's production build inputs to Docker.
+**
+!LifeTools.Api/LifeTools.Api.csproj
+!LifeTools.Api/**/*.cs
+!LifeTools.Api/appsettings.json
+**/bin
+**/obj

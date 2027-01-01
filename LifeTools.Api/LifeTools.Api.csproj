@@ -4,10 +4,21 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>lifetools-api-34810d97-9abc-494a-8101-3fab96ef426e</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <Content Update="appsettings.*.json" CopyToPublishDirectory="Never" />
+    <InternalsVisibleTo Include="LifeTools.Api.Tests" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
+    <!-- Override the older transitive IdentityModel dependency (GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Identity.Web" Version="4.19.0" />
+    <!-- Required by the Cosmos SDK for internal operations, even with System.Text.Json for items. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.6.0" />
   </ItemGroup>
 
 </Project>

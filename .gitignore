@@ -1,0 +1,23 @@
+[Bb]in/
+[Oo]bj/
+TestResults/
+artifacts/
+.vs/
+.vscode/
+.idea/
+*.sln.DotSettings.user
+*.user
+*.suo
+
+# Local credentials and configuration
+.env*
+*.pfx
+*.p12
+*.pem
+*.key
+secrets.json
+appsettings.Development.json
+appsettings.Local.json
+appsettings.local.json
+appsettings.*.[Ll]ocal.json
+*.pubxml
