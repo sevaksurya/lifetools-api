@@ -56,7 +56,7 @@ stages:
           - task: AzureCLI@2
             displayName: Deploy the build ID and verify API availability
             inputs:
-              azureSubscription: 'azure-lifetools-prod'
+              azureSubscription: 'Life-Tools'
               scriptType: bash
               scriptLocation: inlineScript
               visibleAzLogin: false
