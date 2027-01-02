@@ -146,8 +146,15 @@ internal static class UserEndpoints
                 CosmosException or AuthenticationFailedException => StatusCodes.Status503ServiceUnavailable,
                 _ => StatusCodes.Status502BadGateway
             };
-            context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Users")
-                .LogWarning("Profile dependency failed ({Failure}), returning {StatusCode}", ex.GetType().Name, status);
+            var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Users");
+            if (ex is HttpRequestException { StatusCode: { } upstream })
+                logger.LogWarning("Profile dependency returned HTTP {UpstreamStatusCode}, returning {StatusCode}",
+                    (int)upstream, status);
+            else if (ex is HttpRequestException http)
+                logger.LogWarning("Profile HTTP request failed ({HttpRequestError}), returning {StatusCode}",
+                    http.HttpRequestError, status);
+            else
+                logger.LogWarning("Profile dependency failed ({Failure}), returning {StatusCode}", ex.GetType().Name, status);
             return Results.Problem(statusCode: status);
         }
     }

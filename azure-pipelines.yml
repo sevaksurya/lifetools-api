@@ -74,6 +74,12 @@ stages:
                   fi
                 done
 
+                # Use the same managed identity resource as the verified KeepSake v2 lookup.
+                # Older variable groups use api://<GUID>/.default. Leave custom URIs alone.
+                if [[ "$KEEPSAKE_SCOPE" =~ ^api://[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}/[.]default$ ]]; then
+                  KEEPSAKE_SCOPE="${KEEPSAKE_SCOPE#api://}"
+                fi
+
                 app=(--name "$ACA_APP_NAME" --resource-group "$ACA_RESOURCE_GROUP")
                 az containerapp ingress update "${app[@]}" --target-port 8080 --output none
                 revision=$(az containerapp update "${app[@]}" --image "$BUILD_IMAGE" \

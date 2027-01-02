@@ -46,10 +46,12 @@ The named handler validates signature, issuer, audience and lifetime. It rejects
 
 KeepSake owns profile fields and account links. `Infrastructure/KeepSake` registers `IKeepSakeClient` through `IHttpClientFactory`. The delegating handler uses the singleton `DefaultAzureCredential` shared with Cosmos and lets Azure.Identity cache tokens by scope. Grant the LifeTools identity KeepSake's `Internal.UserDetails.ReadWrite` application role. The client uses a 15-second timeout and disables redirects, cookies and default request logging because URLs contain identifiers.
 
+The Users endpoint filter logs an upstream HTTP status when available or the HTTP transport error category when no response arrived. It omits exception messages, request URLs, headers and response bodies.
+
 | Setting | Purpose |
 | --- | --- |
 | `KeepSake:BaseUrl` | Server origin for internal profile requests |
-| `KeepSake:Scope` | KeepSake API application ID URI with `/.default` |
+| `KeepSake:Scope` | `<keepsake-workforce-app-guid>/.default` for the outbound v2 application token |
 | `KeepSake:ProfileUrl` | Browser destination for profiles and onboarding |
 | `KeepSake:AccountLinkingUrl` | Browser destination for linked accounts |
 

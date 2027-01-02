@@ -143,4 +143,6 @@ LifeTools accepts the positive integer emitted by KeepSake or a string ID. `oids
 | `503 Service Unavailable` | Cosmos or service credential failure |
 | `504 Gateway Timeout` | A dependency timed out |
 
+If KeepSake returns HTTP 503 during a forced refresh, LifeTools returns 502 and leaves the existing cached profile untouched. The upstream status is available in the server log only. See [KeepSake checks](DEPLOYMENT.md#keepsake-checks).
+
 If a username save may have completed before an error, call bootstrap with `forceRefresh=true` to retrieve the authoritative state. A failed webhook can be retried with the full snapshot.

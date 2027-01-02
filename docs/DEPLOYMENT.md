@@ -18,7 +18,7 @@ dotnet user-secrets set "EntraExternalId:ClientId" "<external-api-client-guid>" 
 dotnet user-secrets set "WorkforceM2M:TenantId" "<workforce-tenant-guid>" --project LifeTools.Api
 dotnet user-secrets set "WorkforceM2M:Audience" "api://<lifetools-workforce-application-guid>" --project LifeTools.Api
 dotnet user-secrets set "KeepSake:BaseUrl" "<keepsake-api-https-origin>" --project LifeTools.Api
-dotnet user-secrets set "KeepSake:Scope" "<keepsake-application-id-uri>/.default" --project LifeTools.Api
+dotnet user-secrets set "KeepSake:Scope" "<keepsake-workforce-app-guid>/.default" --project LifeTools.Api
 dotnet user-secrets set "KeepSake:ProfileUrl" "<profile-https-url>" --project LifeTools.Api
 dotnet user-secrets set "KeepSake:AccountLinkingUrl" "<linked-accounts-https-url>" --project LifeTools.Api
 ```
@@ -41,6 +41,14 @@ Remove it with `dotnet user-secrets remove "LocalDevInternalKey" --project LifeT
 4. Confirm the app can pull the GHCR package. A public source repository can have a private package. For a private image, configure `ghcr.io` registry access on the app with a separate pull-only credential (`read:packages`) stored as an app secret. Keep the push credential in Azure DevOps. See [GHCR authentication and scopes](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
 5. In Azure DevOps create an Azure Resource Manager service connection named `azure-lifetools-prod`. Prefer workload identity federation and restrict it to reading and updating the target app and ingress. Create the variable group below. Connect the GitHub repository to Azure Pipelines using the existing root `azure-pipelines.yml` and grant only this pipeline access to both resources.
 
+## KeepSake checks
+
+On the KeepSake App Service, set `WorkforceM2M__RequiredRole=Internal.UserDetails.ReadWrite` alongside the Workforce tenant and audience. A blank role stops KeepSake at startup even if the managed identity has the role assignment. Set `api.requestedAccessTokenVersion` to `2` on the KeepSake Workforce API registration to match its v2 issuer. See [Microsoft's token version guidance](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens).
+
+For a bootstrap 502, check the `Users` warning for the upstream HTTP status. A healthy KeepSake host returns 200 at `GET /api/health` and 401 for an anonymous `GET /api/internal/users/by-oid/00000000-0000-0000-0000-000000000000`. If both return 503, inspect App Service startup logs. If only the authenticated call returns 401, check the issued token version, issuer and audience. For 403 check the application role assignment. Verify the fix with a signed-in forced refresh. LifeTools health checks Cosmos independently.
+
+Use `<keepsake-workforce-app-guid>/.default` for the outbound scope. The pipeline also accepts `api://<guid>/.default` from older variable groups and strips that prefix for GUIDs only. Custom application ID URIs pass through unchanged. Azure [caches managed identity tokens per resource URI](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/managed-identities-faq). A token for the previous resource can still carry a v1 issuer after a registration switches to v2. Verify authentication with a signed-in forced refresh.
+
 ## Production variables
 
 Create `lifetools-api-prod` under **Pipelines → Library → Variable groups**. The deployment stage imports it. Mark `GHCR_PUSH_TOKEN` **secret**. Keep all environment-specific values in the group. The pipeline explicitly maps them into the tasks that use them.
@@ -60,7 +68,7 @@ Create `lifetools-api-prod` under **Pipelines → Library → Variable groups**.
 | `WORKFORCE_M2M_TENANT_ID` | `WorkforceM2M__TenantId` | Workforce issuing tenant GUID |
 | `WORKFORCE_M2M_AUDIENCE` | `WorkforceM2M__Audience` | `api://<lifetools-workforce-application-guid>` |
 | `KEEPSAKE_BASE_URL` | `KeepSake__BaseUrl` | KeepSake server HTTPS origin |
-| `KEEPSAKE_SCOPE` | `KeepSake__Scope` | KeepSake API application ID URI ending in `/.default` |
+| `KEEPSAKE_SCOPE` | `KeepSake__Scope` | `<keepsake-workforce-app-guid>/.default` |
 | `KEEPSAKE_PROFILE_URL` | `KeepSake__ProfileUrl` | Profile and onboarding page URL |
 | `KEEPSAKE_ACCOUNT_LINKING_URL` | `KeepSake__AccountLinkingUrl` | Linked accounts page URL |
 

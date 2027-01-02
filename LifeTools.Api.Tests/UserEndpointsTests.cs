@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Internal;
+using Microsoft.Extensions.Logging;
 using Moq;
 using static LifeTools.Api.Tests.UserTestHost;
 
@@ -153,6 +154,34 @@ public sealed class UserEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(host.Store.Operations);
         host.KeepSake.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task FailedForceRefreshLogsUpstreamStatusWithoutExposingProfileOrChangingCache()
+    {
+        SeedUser();
+        host.KeepSake.Setup(c => c.GetUserByOidAsync(Oid, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException($"Private URL /by-oid/{Oid}", null, HttpStatusCode.ServiceUnavailable));
+        var logger = new Mock<ILogger>();
+        var provider = new Mock<ILoggerProvider>();
+        provider.Setup(p => p.CreateLogger(It.IsAny<string>())).Returns(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        provider.Setup(p => p.CreateLogger("Users")).Returns(logger.Object);
+        using var client = host.UserClient();
+        host.Services.GetRequiredService<ILoggerFactory>().AddProvider(provider.Object);
+
+        using var response = await client.PostAsync(Bootstrap + "?forceRefresh=true", null);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(Oid, body);
+        Assert.DoesNotContain("503", body);
+        var warning = Assert.Single(logger.Invocations, call => call.Method.Name == nameof(ILogger.Log));
+        Assert.Contains("HTTP 503", warning.Arguments[2].ToString());
+        Assert.DoesNotContain(Oid, warning.Arguments[2].ToString());
+        Assert.Null(warning.Arguments[3]);
+        Assert.Empty(host.Store.Operations);
+        using var cached = await client.PostAsync(Bootstrap, null);
+        Assert.Equal(HttpStatusCode.OK, cached.StatusCode);
     }
 
     [Fact]
