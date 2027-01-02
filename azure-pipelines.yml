@@ -56,17 +56,17 @@ stages:
           - task: AzureCLI@2
             displayName: Deploy the build ID and verify API availability
             inputs:
-              azureSubscription: 'azure-lifetools-prod'
+              azureSubscription: 'Life-Tools'
               scriptType: bash
               scriptLocation: inlineScript
               visibleAzLogin: false
               inlineScript: |
                 set -euo pipefail
                 # Azure Pipelines leaves unresolved variable macros intact. Reject them before changing ingress.
-                for key in ACA_APP_NAME ACA_RESOURCE_GROUP COSMOSDB_ENDPOINT COSMOSDB_DATABASE_NAME COSMOSDB_CONTAINER_NAME \
-                           ENTRA_EXTERNAL_ID_INSTANCE ENTRA_EXTERNAL_ID_TENANT_ID ENTRA_EXTERNAL_ID_CLIENT_ID \
-                           WORKFORCE_M2M_TENANT_ID WORKFORCE_M2M_AUDIENCE KEEPSAKE_BASE_URL KEEPSAKE_SCOPE \
-                           KEEPSAKE_PROFILE_URL KEEPSAKE_ACCOUNT_LINKING_URL; do
+                for key in ACA_APP_NAME ACA_RESOURCE_GROUP COSMOS_ENDPOINT COSMOS_DATABASE COSMOS_CONTAINER \
+                           ENTRA_SUBDOMAIN ENTRA_EXTERNAL_TENANT_ID LIFETOOLS_API_CLIENT_ID \
+                           WORKFORCE_TENANT_ID LIFETOOLS_INTERNAL_APP_ID KEEPSAKE_BASE_URL KEEPSAKE_INTERNAL_APP_ID \
+                           KEEPSAKE_PROFILE_URL KEEPSAKE_LINKING_URL; do
                   value="${!key:-}"
                   if [[ -z "$value" || "$value" == '<PLACEHOLDER>' || "$value" == '$('* ]]; then
                     echo "Missing variable $key" >&2
@@ -85,18 +85,18 @@ stages:
                 revision=$(az containerapp update "${app[@]}" --image "$BUILD_IMAGE" \
                   --set-env-vars \
                     "ASPNETCORE_ENVIRONMENT=Production" \
-                    "CosmosDb__Endpoint=$COSMOSDB_ENDPOINT" \
-                    "CosmosDb__DatabaseName=$COSMOSDB_DATABASE_NAME" \
-                    "CosmosDb__ContainerName=$COSMOSDB_CONTAINER_NAME" \
-                    "EntraExternalId__Instance=$ENTRA_EXTERNAL_ID_INSTANCE" \
-                    "EntraExternalId__TenantId=$ENTRA_EXTERNAL_ID_TENANT_ID" \
-                    "EntraExternalId__ClientId=$ENTRA_EXTERNAL_ID_CLIENT_ID" \
-                    "WorkforceM2M__TenantId=$WORKFORCE_M2M_TENANT_ID" \
-                    "WorkforceM2M__Audience=$WORKFORCE_M2M_AUDIENCE" \
+                    "CosmosDb__Endpoint=$COSMOS_ENDPOINT" \
+                    "CosmosDb__DatabaseName=$COSMOS_DATABASE" \
+                    "CosmosDb__ContainerName=$COSMOS_CONTAINER" \
+                    "EntraExternalId__Instance=https://${ENTRA_SUBDOMAIN}.ciamlogin.com/" \
+                    "EntraExternalId__TenantId=$ENTRA_EXTERNAL_TENANT_ID" \
+                    "EntraExternalId__ClientId=$LIFETOOLS_API_CLIENT_ID" \
+                    "WorkforceM2M__TenantId=$WORKFORCE_TENANT_ID" \
+                    "WorkforceM2M__Audience=api://${LIFETOOLS_INTERNAL_APP_ID}" \
                     "KeepSake__BaseUrl=$KEEPSAKE_BASE_URL" \
-                    "KeepSake__Scope=$KEEPSAKE_SCOPE" \
+                    "KeepSake__Scope=api://${KEEPSAKE_INTERNAL_APP_ID}/.default" \
                     "KeepSake__ProfileUrl=$KEEPSAKE_PROFILE_URL" \
-                    "KeepSake__AccountLinkingUrl=$KEEPSAKE_ACCOUNT_LINKING_URL" \
+                    "KeepSake__AccountLinkingUrl=$KEEPSAKE_LINKING_URL" \
                   --query properties.latestRevisionName --output tsv)
                 fqdn=$(az containerapp show "${app[@]}" --query properties.configuration.ingress.fqdn --output tsv)
                 if [[ -z "$revision" || -z "$fqdn" ]]; then
@@ -122,15 +122,15 @@ stages:
             env:
               ACA_APP_NAME: $(ACA_APP_NAME)
               ACA_RESOURCE_GROUP: $(ACA_RESOURCE_GROUP)
-              COSMOSDB_ENDPOINT: $(COSMOSDB_ENDPOINT)
-              COSMOSDB_DATABASE_NAME: $(COSMOSDB_DATABASE_NAME)
-              COSMOSDB_CONTAINER_NAME: $(COSMOSDB_CONTAINER_NAME)
-              ENTRA_EXTERNAL_ID_INSTANCE: $(ENTRA_EXTERNAL_ID_INSTANCE)
-              ENTRA_EXTERNAL_ID_TENANT_ID: $(ENTRA_EXTERNAL_ID_TENANT_ID)
-              ENTRA_EXTERNAL_ID_CLIENT_ID: $(ENTRA_EXTERNAL_ID_CLIENT_ID)
-              WORKFORCE_M2M_TENANT_ID: $(WORKFORCE_M2M_TENANT_ID)
-              WORKFORCE_M2M_AUDIENCE: $(WORKFORCE_M2M_AUDIENCE)
+              COSMOS_ENDPOINT: $(COSMOS_ENDPOINT)
+              COSMOS_DATABASE: $(COSMOS_DATABASE)
+              COSMOS_CONTAINER: $(COSMOS_CONTAINER)
+              ENTRA_SUBDOMAIN: $(ENTRA_SUBDOMAIN)
+              ENTRA_EXTERNAL_TENANT_ID: $(ENTRA_EXTERNAL_TENANT_ID)
+              LIFETOOLS_API_CLIENT_ID: $(LIFETOOLS_API_CLIENT_ID)
+              WORKFORCE_TENANT_ID: $(WORKFORCE_TENANT_ID)
+              LIFETOOLS_INTERNAL_APP_ID: $(LIFETOOLS_INTERNAL_APP_ID)
               KEEPSAKE_BASE_URL: $(KEEPSAKE_BASE_URL)
-              KEEPSAKE_SCOPE: $(KEEPSAKE_SCOPE)
+              KEEPSAKE_INTERNAL_APP_ID: $(KEEPSAKE_INTERNAL_APP_ID)
               KEEPSAKE_PROFILE_URL: $(KEEPSAKE_PROFILE_URL)
-              KEEPSAKE_ACCOUNT_LINKING_URL: $(KEEPSAKE_ACCOUNT_LINKING_URL)
+              KEEPSAKE_LINKING_URL: $(KEEPSAKE_LINKING_URL)
