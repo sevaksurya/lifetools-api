@@ -39,7 +39,7 @@ Remove it with `dotnet user-secrets remove "LocalDevInternalKey" --project LifeT
 2. Enable a managed identity for the app. Give it data-plane permissions for Cosmos metadata reads and item reads, creates, replacements and deletes. Use an existing NoSQL container partitioned by `/userId`. Grant the identity the KeepSake `Internal.UserDetails.ReadWrite` role.
 3. Configure the External ID API registration with the delegated `access_as_user` scope. Configure the LifeTools Workforce registration with the `Internal.UserProfile.Sync` application role and assign it to the KeepSake caller. Verify both token audiences against the [identity model](ARCHITECTURE.md#identity).
 4. Confirm the app can pull the GHCR package. A public source repository can have a private package. For a private image, configure `ghcr.io` registry access on the app with a separate pull-only credential (`read:packages`) stored as an app secret. Keep the push credential in Azure DevOps. See [GHCR authentication and scopes](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
-5. In Azure DevOps create an Azure Resource Manager service connection named `azure-lifetools-prod`. Prefer workload identity federation and restrict it to reading and updating the target app and ingress. Create the variable group below. Connect the GitHub repository to Azure Pipelines using the existing root `azure-pipelines.yml` and grant only this pipeline access to both resources.
+5. In Azure DevOps create an Azure Resource Manager service connection named `Life-Tools`. Prefer workload identity federation and restrict it to reading and updating the target app and ingress. Create the variable group below. Connect the GitHub repository to Azure Pipelines using the existing root `azure-pipelines.yml` and grant only this pipeline access to both resources.
 
 ## KeepSake checks
 
@@ -47,7 +47,7 @@ On the KeepSake App Service, set `WorkforceM2M__RequiredRole=Internal.UserDetail
 
 For a bootstrap 502, check the `Users` warning for the upstream HTTP status. A healthy KeepSake host returns 200 at `GET /api/health` and 401 for an anonymous `GET /api/internal/users/by-oid/00000000-0000-0000-0000-000000000000`. If both return 503, inspect App Service startup logs. If only the authenticated call returns 401, check the issued token version, issuer and audience. For 403 check the application role assignment. Verify the fix with a signed-in forced refresh. LifeTools health checks Cosmos independently.
 
-Use `<keepsake-workforce-app-guid>/.default` for the outbound scope. The pipeline also accepts `api://<guid>/.default` from older variable groups and strips that prefix for GUIDs only. Custom application ID URIs pass through unchanged. Azure [caches managed identity tokens per resource URI](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/managed-identities-faq). A token for the previous resource can still carry a v1 issuer after a registration switches to v2. Verify authentication with a signed-in forced refresh.
+Set `KEEPSAKE_INTERNAL_APP_ID` to the bare KeepSake Workforce application GUID. The pipeline builds `<guid>/.default` from this value. Azure [caches managed identity tokens per resource URI](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/managed-identities-faq). A token for the previous resource can still carry a v1 issuer after a registration switches to v2.
 
 ## Production variables
 
@@ -59,18 +59,18 @@ Create `lifetools-api-prod` under **Pipelines → Library → Variable groups**.
 | `GHCR_PUSH_TOKEN` | Docker login via standard input only | **Secret** GitHub PAT (classic) with `write:packages` |
 | `ACA_APP_NAME` | Azure CLI | Existing Container App name |
 | `ACA_RESOURCE_GROUP` | Azure CLI | Resource group containing the app |
-| `COSMOSDB_ENDPOINT` | `CosmosDb__Endpoint` | HTTPS account endpoint |
-| `COSMOSDB_DATABASE_NAME` | `CosmosDb__DatabaseName` | Database name |
-| `COSMOSDB_CONTAINER_NAME` | `CosmosDb__ContainerName` | Container name |
-| `ENTRA_EXTERNAL_ID_INSTANCE` | `EntraExternalId__Instance` | External ID HTTPS authority root ending in `/` |
-| `ENTRA_EXTERNAL_ID_TENANT_ID` | `EntraExternalId__TenantId` | External tenant GUID |
-| `ENTRA_EXTERNAL_ID_CLIENT_ID` | `EntraExternalId__ClientId` | External API application GUID |
-| `WORKFORCE_M2M_TENANT_ID` | `WorkforceM2M__TenantId` | Workforce issuing tenant GUID |
-| `WORKFORCE_M2M_AUDIENCE` | `WorkforceM2M__Audience` | `api://<lifetools-workforce-application-guid>` |
+| `COSMOS_ENDPOINT` | `CosmosDb__Endpoint` | HTTPS account endpoint |
+| `COSMOS_DATABASE` | `CosmosDb__DatabaseName` | Database name |
+| `COSMOS_CONTAINER` | `CosmosDb__ContainerName` | Container name |
+| `ENTRA_SUBDOMAIN` | `EntraExternalId__Instance` | Subdomain only. The pipeline builds `https://<subdomain>.ciamlogin.com/` |
+| `ENTRA_EXTERNAL_TENANT_ID` | `EntraExternalId__TenantId` | External tenant GUID |
+| `LIFETOOLS_API_CLIENT_ID` | `EntraExternalId__ClientId` | External API application GUID |
+| `WORKFORCE_TENANT_ID` | `WorkforceM2M__TenantId` | Workforce issuing tenant GUID |
+| `LIFETOOLS_INTERNAL_APP_ID` | `WorkforceM2M__Audience` | LifeTools Workforce application GUID. The pipeline adds `api://` |
 | `KEEPSAKE_BASE_URL` | `KeepSake__BaseUrl` | KeepSake server HTTPS origin |
-| `KEEPSAKE_SCOPE` | `KeepSake__Scope` | `<keepsake-workforce-app-guid>/.default` |
-| `KEEPSAKE_PROFILE_URL` | `KeepSake__ProfileUrl` | Profile and onboarding page URL |
-| `KEEPSAKE_ACCOUNT_LINKING_URL` | `KeepSake__AccountLinkingUrl` | Linked accounts page URL |
+| `KEEPSAKE_INTERNAL_APP_ID` | `KeepSake__Scope` | KeepSake Workforce application GUID. The pipeline appends `/.default` |
+| `KEEPSAKE_PROFILE_URL` | `KeepSake__ProfileUrl` | Full avatar and onboarding URL ending in `/home` |
+| `KEEPSAKE_LINKING_URL` | `KeepSake__AccountLinkingUrl` | Full linked accounts URL ending in `/account/settings` |
 
 The pipeline also sets `ASPNETCORE_ENVIRONMENT=Production`. Double underscores map to .NET configuration sections. The webhook role defaults to `Internal.UserProfile.Sync` in code. The app needs no account key, client secret or database connection string. Treat the 12 app settings as runtime configuration visible to operators with app read access. Never put credentials or signed URLs into these fields.
 

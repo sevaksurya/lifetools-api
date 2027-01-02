@@ -2,7 +2,7 @@
 
 ## Profile diagnostics · 2027-01-02
 
-- Standardized the deployed KeepSake scope on the Workforce application GUID. The pipeline accepts existing GUID-based `api://` scopes and preserves custom URIs.
+- The pipeline builds the KeepSake scope from `KEEPSAKE_INTERNAL_APP_ID` and `/.default`. Removed a reference to an undefined scope variable and aligned the deployment guide with the production variable group.
 - Added upstream status and transport error logging for profile requests, regression coverage for failed forced refreshes and [KeepSake deployment checks](DEPLOYMENT.md#keepsake-checks). Public responses are unchanged.
 
 ## Phase 4 · 2027-01-01

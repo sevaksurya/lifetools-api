@@ -85,8 +85,8 @@ A successful bootstrap or username change returns `200 OK` with this shape
   "avatarName": "avatar-01.svg",
   "avatarUrl": "https://profiles.example.test/api/public/avatars/avatar-01.svg",
   "syncedAtUtc": "2027-01-01T08:30:05+00:00",
-  "manageAvatarUrl": "https://accounts.example.test/profile",
-  "manageLinkedAccountsUrl": "https://accounts.example.test/links"
+  "manageAvatarUrl": "https://accounts.example.test/home",
+  "manageLinkedAccountsUrl": "https://accounts.example.test/account/settings"
 }
 ```
 
@@ -98,7 +98,7 @@ When KeepSake cannot find the caller, LifeTools returns `404 Not Found` and inva
 {
   "code": "USER_NOT_IN_KEEPSAKE",
   "message": "Create or link your profile in KeepSake to continue.",
-  "onboardingUrl": "https://accounts.example.test/profile"
+  "onboardingUrl": "https://accounts.example.test/home"
 }
 ```
 

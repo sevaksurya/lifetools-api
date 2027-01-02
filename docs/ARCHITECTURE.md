@@ -51,7 +51,7 @@ The Users endpoint filter logs an upstream HTTP status when available or the HTT
 | Setting | Purpose |
 | --- | --- |
 | `KeepSake:BaseUrl` | Server origin for internal profile requests |
-| `KeepSake:Scope` | `<keepsake-workforce-app-guid>/.default` for the outbound v2 application token |
+| `KeepSake:Scope` | The pipeline appends `/.default` to `KEEPSAKE_INTERNAL_APP_ID` for the outbound application token |
 | `KeepSake:ProfileUrl` | Browser destination for profiles and onboarding |
 | `KeepSake:AccountLinkingUrl` | Browser destination for linked accounts |
 

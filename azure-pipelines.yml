@@ -74,12 +74,6 @@ stages:
                   fi
                 done
 
-                # Use the same managed identity resource as the verified KeepSake v2 lookup.
-                # Older variable groups use api://<GUID>/.default. Leave custom URIs alone.
-                if [[ "$KEEPSAKE_SCOPE" =~ ^api://[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}/[.]default$ ]]; then
-                  KEEPSAKE_SCOPE="${KEEPSAKE_SCOPE#api://}"
-                fi
-
                 app=(--name "$ACA_APP_NAME" --resource-group "$ACA_RESOURCE_GROUP")
                 az containerapp ingress update "${app[@]}" --target-port 8080 --output none
                 revision=$(az containerapp update "${app[@]}" --image "$BUILD_IMAGE" \
@@ -94,7 +88,7 @@ stages:
                     "WorkforceM2M__TenantId=$WORKFORCE_TENANT_ID" \
                     "WorkforceM2M__Audience=api://${LIFETOOLS_INTERNAL_APP_ID}" \
                     "KeepSake__BaseUrl=$KEEPSAKE_BASE_URL" \
-                    "KeepSake__Scope=api://${KEEPSAKE_INTERNAL_APP_ID}/.default" \
+                    "KeepSake__Scope=${KEEPSAKE_INTERNAL_APP_ID}/.default" \
                     "KeepSake__ProfileUrl=$KEEPSAKE_PROFILE_URL" \
                     "KeepSake__AccountLinkingUrl=$KEEPSAKE_LINKING_URL" \
                   --query properties.latestRevisionName --output tsv)
